@@ -78,6 +78,49 @@ public class MensagensWatiUtilitario {
 		return null;
 	}
 
+	/**
+	 * Igual a getMensagens, mas usa o telefone EXATAMENTE como veio, sem
+	 * normalizar - normalizarTelefoneParaWhats foi feito pra telefone "cru" do
+	 * nosso sistema e quebra identificadores que a própria Wati já devolveu
+	 * certos (contato vindo de getContacts, ver AtualizadorConversasWhatsAppFavo
+	 * no Escolar pro mesmo problema).
+	 */
+	public List<MensagemWhatsapp> getMensagensSemNormalizar(String telefoneExato) {
+		try {
+			mapper.enable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+			String endpoint = Constantes.getMensagensPorNumero;
+			Parametro p1 = new Parametro("whatsappNumber", telefoneExato.replaceAll("[^0-9]", ""));
+			List<Parametro> parametros = new ArrayList<>();
+			parametros.add(p1);
+			String retornoJson = EnviadorJson.get(endpoint, Constantes.TOKEN, parametros);
+			RetornoMensagemWhatsappWati retorno;
+			retorno = mapper.readValue(retornoJson, RetornoMensagemWhatsappWati.class);
+			if ("success".equalsIgnoreCase(retorno.getResult())) {
+				List<MensagemWhatsapp> mensagens = Arrays.asList(retorno.getMessages().get(0).getItems());
+				Collections.sort(mensagens, Comparator.comparing(MensagemWhatsapp::getCreated));
+
+				for (MensagemWhatsapp mensagem : mensagens) {
+					if (mensagem.isOwner()) {
+						mensagem.setPrimeiro(true);
+					}
+					if ("ticket".equalsIgnoreCase(mensagem.getEventType())) {
+						mensagem.setPrimeiro(true);
+					}
+					if ("broadcastMessage".equalsIgnoreCase(mensagem.getEventType())) {
+						mensagem.setPrimeiro(true);
+					}
+				}
+				return mensagens;
+			}
+
+		} catch (JsonMappingException e) {
+			e.printStackTrace();
+		} catch (JsonProcessingException e) {
+			e.printStackTrace();
+		}
+		return null;
+	}
+
 	// lista de contatos recentemente ativos (getContacts), ja vem ordenada por
 	// atividade mais recente primeiro - usado pro widget de "conversas recentes"
 	public List<ContatoWati> getContatosRecentes(int pageSize) {

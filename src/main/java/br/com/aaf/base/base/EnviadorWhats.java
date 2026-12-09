@@ -1,6 +1,9 @@
 package br.com.aaf.base.base;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URISyntaxException;
@@ -100,7 +103,13 @@ public class EnviadorWhats {
 		HttpURLConnection conn = null;
 		try {
 			String numero = telefoneWati.replaceAll("[^0-9]", "");
-			String url = Constantes.URL + Constantes.postEnviarSessionMessage + numero + "?whatsappNumber=" + numero;
+			// a Wati exige messageText como parametro de URL, não no corpo JSON -
+			// mandando no corpo ela responde HTTP 200 com result:false "message
+			// text can not be empty" e a mensagem NAO sai (confirmado testando
+			// direto na API em 09/12/2026)
+			String textoCodificado = java.net.URLEncoder.encode(texto, "UTF-8");
+			String url = Constantes.URL + Constantes.postEnviarSessionMessage + numero
+					+ "?whatsappNumber=" + numero + "&messageText=" + textoCodificado;
 			conn = (HttpURLConnection) new URL(url).openConnection();
 			conn.setRequestMethod("POST");
 			conn.setRequestProperty("Authorization", Constantes.TOKEN);
@@ -108,15 +117,32 @@ public class EnviadorWhats {
 			conn.setDoOutput(true);
 			conn.setConnectTimeout(10000);
 			conn.setReadTimeout(15000);
-
-			String textoEscapado = texto.replace("\\", "\\\\").replace("\"", "'").replace("\n", "\\n");
-			String jsonBody = "{\"messageText\":\"" + textoEscapado + "\"}";
 			try (OutputStream os = conn.getOutputStream()) {
-				os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
+				os.write("{}".getBytes(StandardCharsets.UTF_8));
 			}
 
 			int status = conn.getResponseCode();
-			return status >= 200 && status < 300;
+			InputStream respStream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
+			String corpo = "";
+			if (respStream != null) {
+				try (BufferedReader reader = new BufferedReader(new InputStreamReader(respStream, StandardCharsets.UTF_8))) {
+					StringBuilder sb = new StringBuilder();
+					String linha;
+					while ((linha = reader.readLine()) != null) {
+						sb.append(linha);
+					}
+					corpo = sb.toString();
+				}
+			}
+			// a Wati sempre devolve HTTP 200, mesmo quando rejeita o envio -
+			// o único jeito confiável de saber se enviou de verdade é olhar o
+			// corpo da resposta (result:"success"/ok:true em caso de sucesso)
+			boolean sucesso = status >= 200 && status < 300
+					&& (corpo.contains("\"result\":\"success\"") || corpo.contains("\"ok\":true"));
+			if (!sucesso) {
+				System.out.println("enviarMensagemLivre falhou pra " + telefoneWati + ": HTTP " + status + " - " + corpo);
+			}
+			return sucesso;
 		} catch (Exception e) {
 			e.printStackTrace();
 			return false;
