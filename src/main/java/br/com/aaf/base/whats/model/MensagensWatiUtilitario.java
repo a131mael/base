@@ -1,6 +1,11 @@
 package br.com.aaf.base.whats.model;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -71,6 +76,45 @@ public class MensagensWatiUtilitario {
 			e.printStackTrace();
 		}
 		return null;
+	}
+
+	// lista de contatos recentemente ativos (getContacts), ja vem ordenada por
+	// atividade mais recente primeiro - usado pro widget de "conversas recentes"
+	public List<ContatoWati> getContatosRecentes(int pageSize) {
+		HttpURLConnection conn = null;
+		try {
+			String url = Constantes.URL + Constantes.getContatos + "?pageSize=" + pageSize + "&pageNumber=1";
+			conn = (HttpURLConnection) new URL(url).openConnection();
+			conn.setRequestMethod("GET");
+			conn.setRequestProperty("Authorization", Constantes.TOKEN);
+			conn.setConnectTimeout(10000);
+			conn.setReadTimeout(15000);
+
+			if (conn.getResponseCode() != 200) {
+				return new ArrayList<>();
+			}
+
+			StringBuilder sb = new StringBuilder();
+			try (BufferedReader reader = new BufferedReader(
+					new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+				String linha;
+				while ((linha = reader.readLine()) != null) {
+					sb.append(linha);
+				}
+			}
+
+			RetornoContatosWati retorno = mapper.readValue(sb.toString(), RetornoContatosWati.class);
+			if ("success".equalsIgnoreCase(retorno.getResult()) && retorno.getContactList() != null) {
+				return retorno.getContactList();
+			}
+		} catch (Exception e) {
+			e.printStackTrace();
+		} finally {
+			if (conn != null) {
+				conn.disconnect();
+			}
+		}
+		return new ArrayList<>();
 	}
 
 	private String montarBodyMensagemOi(String telefone) {
