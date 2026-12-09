@@ -11,6 +11,7 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.config.Registry;
 import org.apache.http.config.RegistryBuilder;
 import org.apache.http.conn.socket.ConnectionSocketFactory;
@@ -70,11 +71,20 @@ public class IntegradorRest {
 				      .register("https", sslsf)
 				      .register("http", new PlainConnectionSocketFactory())
 				      .build();
-			BasicHttpClientConnectionManager connectionManager = 
+			BasicHttpClientConnectionManager connectionManager =
 				      new BasicHttpClientConnectionManager(socketFactoryRegistry);
+			 // sem timeout aqui, uma unica chamada travada (rede lenta, servidor nao
+			 // responde) prendia a thread inteira pra sempre - foi o que travou o
+			 // botao "Atualizar conversas" por 7+ minutos em vez dos ~2min esperados
+			 RequestConfig requestConfig = RequestConfig.custom()
+				      .setConnectTimeout(10000)
+				      .setSocketTimeout(20000)
+				      .setConnectionRequestTimeout(10000)
+				      .build();
 			 CloseableHttpClient httpClient = HttpClients.custom().setSSLSocketFactory(sslsf)
-				      .setConnectionManager(connectionManager).build();
-			 
+				      .setConnectionManager(connectionManager)
+				      .setDefaultRequestConfig(requestConfig).build();
+
 			 return httpClient;
 
 			
