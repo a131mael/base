@@ -11,6 +11,7 @@ public class Constantes {
 	public static String postEnviarMensagemPorTemplate = "/api/v1/sendTemplateMessage";
 	public static String getMedia = "/api/v1/getMedia";
 	public static String getContatos = "/api/v1/getContacts";
+	public static String postEnviarSessionMessage = "/api/v1/sendSessionMessage/";
 
 	
 }

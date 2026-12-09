@@ -1,7 +1,11 @@
 package br.com.aaf.base.base;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -83,6 +87,44 @@ public class EnviadorWhats {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Envia texto livre (sessão de atendimento já aberta, não precisa de
+	 * template aprovado) usando o telefone EXATAMENTE como veio da Wati -
+	 * normalizarTelefoneParaWhats foi feito pra telefone "cru" do nosso
+	 * sistema e quebra identificadores que a própria Wati já devolveu certos
+	 * (ver AtualizadorConversasWhatsAppFavo no Escolar pro mesmo problema).
+	 */
+	public static boolean enviarMensagemLivre(String telefoneWati, String texto) {
+		HttpURLConnection conn = null;
+		try {
+			String numero = telefoneWati.replaceAll("[^0-9]", "");
+			String url = Constantes.URL + Constantes.postEnviarSessionMessage + numero + "?whatsappNumber=" + numero;
+			conn = (HttpURLConnection) new URL(url).openConnection();
+			conn.setRequestMethod("POST");
+			conn.setRequestProperty("Authorization", Constantes.TOKEN);
+			conn.setRequestProperty("Content-Type", "application/json");
+			conn.setDoOutput(true);
+			conn.setConnectTimeout(10000);
+			conn.setReadTimeout(15000);
+
+			String textoEscapado = texto.replace("\\", "\\\\").replace("\"", "'").replace("\n", "\\n");
+			String jsonBody = "{\"messageText\":\"" + textoEscapado + "\"}";
+			try (OutputStream os = conn.getOutputStream()) {
+				os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
+			}
+
+			int status = conn.getResponseCode();
+			return status >= 200 && status < 300;
+		} catch (Exception e) {
+			e.printStackTrace();
+			return false;
+		} finally {
+			if (conn != null) {
+				conn.disconnect();
+			}
+		}
 	}
 
 	public static boolean enviarWhats(String nomeTemplate, List<String> telefones, List<Parametro> parametros) {
